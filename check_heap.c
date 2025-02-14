@@ -40,5 +40,23 @@ bool circular = false;
  * is detected.
  */
 int check_bin(mem_block_header_t *free_head) {
+    // print contents of check_bin?
+    // optional checks: 
+    // is every free block on the list ?
+    // are all bytes from sbrk() accounted for as allocated/free? 
+    // are there contiguous free blocks that escaped coalescing?
+    uintptr_t oldAddy = 0;
+    int oldSize = 0;
+    while(free_head != NULL) {
+        uintptr_t addy = (uintptr_t) free_head;
+        int size = get_size(free_head);
+        if (addy <= oldAddy || oldAddy + oldSize >= addy + size || addy % 16 != 0 || is_allocated(free_head)) {
+            return HEAP_FAILURE;
+        }
+        //printf("Address %ld, Size %d Allocated? %d\n", addy, size, is_allocated(free_head));
+        oldAddy = addy;
+        oldSize = size;
+        free_head = get_next(free_head);
+    }
     return HEAP_SUCCESS;
 }
