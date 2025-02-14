@@ -231,15 +231,15 @@ void *umalloc(size_t size)
 void ufree(void *ptr)
 {
     // STUDENT TODO
-    // todo remove below
-    for (int i = 0; i < 4; i++) {
-        printf("Bin #%d\n", i);
-        mem_block_header_t* curr = free_heads[i];
-        while (curr) {
-            printf("%p\n", curr);
-            curr = get_next(curr);
-        }
-    }
+    // // todo remove below
+    // for (int i = 0; i < 4; i++) {
+    //     printf("Bin #%d\n", i);
+    //     mem_block_header_t* curr = free_heads[i];
+    //     while (curr) {
+    //         printf("%p\n", curr);
+    //         curr = get_next(curr);
+    //     }
+    // }
     mem_block_header_t *headerPointer = (mem_block_header_t *) ((char *) ptr - 16);
     int size = get_size(headerPointer);
     set_block_metadata(headerPointer, size, false);
@@ -263,13 +263,13 @@ void ufree(void *ptr)
         headerPointer->next = freeBlock->next;
         freeBlock->next = headerPointer;
     }
-    // todo remove below
-    for (int i = 0; i < 4; i++) {
-        printf("Bin #%d\n", i);
-        mem_block_header_t* curr = free_heads[i];
-        while (curr) {
-            printf("%p\n", curr);
-            curr = get_next(curr);
-        }
-    }
+    // // todo remove below
+    // for (int i = 0; i < 4; i++) {
+    //     printf("Bin #%d\n", i);
+    //     mem_block_header_t* curr = free_heads[i];
+    //     while (curr) {
+    //         printf("%p\n", curr);
+    //         curr = get_next(curr);
+    //     }
+    // }
 }
