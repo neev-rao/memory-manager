@@ -257,6 +257,8 @@ void *umalloc(size_t size)
         if (currBlock == NULL) {
             printf("SUS\n");
         }
+        // printf("Created new block of size %d at address %p\n", 
+        //     max(PAGESIZE * 2, size * 2), currBlock);
         set_block_metadata(currBlock, max(PAGESIZE * 2, size * 2), false);
         // add block to proper place in list (address sorted)
         mem_block_header_t *tempCurr = free_heads[binIndex];
@@ -264,7 +266,7 @@ void *umalloc(size_t size)
             //first elem in list is null
             free_heads[binIndex] = currBlock;
         } else {
-            while (tempCurr->next != NULL && (size_t) tempCurr->next < get_size(currBlock)) {
+            while (tempCurr->next != NULL && tempCurr->next < currBlock) {
                 tempCurr = tempCurr->next;
             }
             if (tempCurr->next == NULL) {
@@ -301,12 +303,25 @@ void print_free_list_umalloc() {
 void ufree(void *ptr)
 {
     //STUDENT TODO
-    // print_free_list_umalloc();
+    print_free_list_umalloc();
     // sets beginning of pointer to start of header
     mem_block_header_t *headerPointer = (mem_block_header_t *) ((char *) ptr - 16);
     int size = get_size(headerPointer);
     // same size, change A -> F
     set_block_metadata(headerPointer, size, false);
+
+    // Verify the block isn't already in any free list
+    for (int i = 0; i < BIN_COUNT; i++) {
+        mem_block_header_t *curr = free_heads[i];
+        while (curr != NULL) {
+            if (curr == headerPointer) {
+                // Block is already in a free list!
+                // printf("Block %p already in bin %d\n", headerPointer, i);
+                return;
+            }
+            curr = curr->next;
+        }
+    }
 
     //gets index of bin to add block to
     int binIndex = bin_index(size);
@@ -315,8 +330,8 @@ void ufree(void *ptr)
         free_heads[binIndex] = headerPointer;
         headerPointer->next = NULL;
 
-        // print_free_list_umalloc();
-        // printf("\n\n\n\n\n\n\n\n\n");
+        print_free_list_umalloc();
+        printf("\n\n\n\n\n\n\n\n\n");
 
         return;
     }
@@ -326,8 +341,8 @@ void ufree(void *ptr)
         headerPointer->next = free_heads[binIndex];
         free_heads[binIndex] = headerPointer;
 
-        // print_free_list_umalloc();
-        // printf("\n\n\n\n\n\n\n\n\n");
+        print_free_list_umalloc();
+        printf("\n\n\n\n\n\n\n\n\n");
         
         return;
     }
@@ -342,6 +357,6 @@ void ufree(void *ptr)
         currBlock->next = headerPointer;
     }
     
-    // print_free_list_umalloc();
-    // printf("\n\n\n\n\n\n\n\n\n");
+    print_free_list_umalloc();
+    printf("\n\n\n\n\n\n\n\n\n");
 }
