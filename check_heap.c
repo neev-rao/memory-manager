@@ -51,6 +51,13 @@ int check_bin(mem_block_header_t *free_head) {
         uintptr_t addy = (uintptr_t) free_head;
         int size = get_size(free_head);
         if (addy <= oldAddy || oldAddy + oldSize >= addy + size || addy % 16 != 0 || is_allocated(free_head)) {
+            if (addy <= oldAddy) {
+                printf("Addy <= oldAddy\n");
+            }
+            if (oldAddy + oldSize >= addy + size) {
+                printf("oldAddy + oldSize >= addy + size\n");
+            }
+            printf("Address %ld, Size %d Allocated? %d\n", addy, size, is_allocated(free_head));
             return HEAP_FAILURE;
         }
         //printf("Address %ld, Size %d Allocated? %d\n", addy, size, is_allocated(free_head));
