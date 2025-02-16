@@ -39,20 +39,19 @@ mem_block_header_t *select_bin(size_t size)
     return bin;
 }
 
-int bin_index(size_t total) {
-    total += 16;
-    if (total <= 32) {
-        return 0;
+int bin_index(size_t size) {
+    size += 16;
+    int ind = 0;
+    if (size <= 32) {
+        ind = 0;
+    } else if (size <= 80) {
+        ind = 1;
+    } else if (size <= 272) {
+        ind = 2;
+    } else {
+        ind = 3;
     }
-    else if (total <= 80) {
-        return 1;
-    }
-    else if (total <= 272) {
-        return 2;
-    }
-    else {
-        return 3;
-    }
+    return ind;
 }
 
 /*
@@ -155,19 +154,27 @@ mem_block_header_t *extend(size_t size)
     return NULL;
 }
 
-void remove_from_free_list(mem_block_header_t *block) {
-    int bin = bin_index(get_size(block));
-    mem_block_header_t **curr = &free_heads[bin];
-    while (*curr != NULL) {
-        if (*curr == block) {
-            *curr = block->next;
-            block->next = NULL;
+void remove_from_free_list(mem_block_header_t *block, size_t size) {
+    int bin = bin_index(size - 16);
+    mem_block_header_t *curr = free_heads[bin];
+    mem_block_header_t *prev = NULL;
+    while (curr != NULL) {
+        if (curr == block) {
+            if (prev == NULL) {
+                free_heads[bin] = curr->next;
+            } else {
+                prev->next = curr->next;
+            }
+            curr->next = NULL;
+            // printf("Removed block at address %p from free list.\n", (void *)block);
             return;
         }
-        curr = &((*curr)->next);
+        prev = curr;
+        curr = curr->next;
     }
+    // printf("Cannot find block at address %p in free list.\n", (void *)block);
+    // printf("The bin is %d, block size is %ld\n", bin, get_size(block));
 }
-
 
 /*
  * split - splits a given block in parts, one allocated, one free.
@@ -176,26 +183,8 @@ void remove_from_free_list(mem_block_header_t *block) {
 mem_block_header_t *split(mem_block_header_t *blockToSplit, size_t new_block_size)
 {
     // Student TODO
-    // size_t oldSize = get_size(blockToSplit);
-    // // NOTE BLOCKS SIZE IS ACTUALLY LARGER THAN NEW BLOCK SIZE
-    // // NEED TO CHANGE FOR SPLIT
-    // set_block_metadata(blockToSplit, new_block_size, true);
-    // //remove from free list FIRST FIT LOGIC
-    // // get index of list where we will find the block we must remove
-    // int binIndex = bin_index(oldSize);
-    // if (free_heads[binIndex] == blockToSplit) {
-    //     free_heads[binIndex] = blockToSplit->next;
-    //     blockToSplit->next = NULL;
-    // } else {
-    //     mem_block_header_t *currFreeBlock = free_heads[binIndex];
-    //     while (currFreeBlock->next != blockToSplit) {
-    //         currFreeBlock = currFreeBlock->next;
-    //     }
-    //     currFreeBlock->next = blockToSplit->next;
-    // }
-    // //logic for dealing w/ potential free block
-
-    remove_from_free_list(blockToSplit);
+    remove_from_free_list(blockToSplit, new_block_size);
+    //logic for dealing w/ potential free block
 
     return (void *) ((char *) blockToSplit + 16);
 }
@@ -310,18 +299,18 @@ void ufree(void *ptr)
     // same size, change A -> F
     set_block_metadata(headerPointer, size, false);
 
-    // Verify the block isn't already in any free list
-    for (int i = 0; i < BIN_COUNT; i++) {
-        mem_block_header_t *curr = free_heads[i];
-        while (curr != NULL) {
-            if (curr == headerPointer) {
-                // Block is already in a free list!
-                // printf("Block %p already in bin %d\n", headerPointer, i);
-                return;
-            }
-            curr = curr->next;
-        }
-    }
+    // // TEMPORARY Verify the block isn't already in any free list
+    // for (int i = 0; i < BIN_COUNT; i++) {
+    //     mem_block_header_t *curr = free_heads[i];
+    //     while (curr != NULL) {
+    //         if (curr == headerPointer) {
+    //             // Block is already in a free list!
+    //             // printf("Block %p already in bin %d\n", headerPointer, i);
+    //             // return;
+    //         }
+    //         curr = curr->next;
+    //     }
+    // }
 
     //gets index of bin to add block to
     int binIndex = bin_index(size);
