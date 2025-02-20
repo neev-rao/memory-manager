@@ -57,10 +57,10 @@ int check_bin(mem_block_header_t *free_head) {
             if (oldAddy + oldSize >= addy + size) {
                 printf("oldAddy + oldSize >= addy + size\n");
             }
-            printf("Address %ld, Size %d Allocated? %d\n", addy, size, is_allocated(free_head));
+            printf("Address %lx, Size %d Allocated? %d\n", addy, size, is_allocated(free_head));
             return HEAP_FAILURE;
         }
-        //printf("Address %ld, Size %d Allocated? %d\n", addy, size, is_allocated(free_head));
+        //printf("Address %lx, Size %d Allocated? %d\n", addy, size, is_allocated(free_head));
         oldAddy = addy;
         oldSize = size;
         free_head = get_next(free_head);

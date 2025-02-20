@@ -13,6 +13,31 @@ const char author[] = ANSI_BOLD ANSI_COLOR_RED "Neev Rao - ner842" ANSI_RESET;
 
 mem_block_header_t *free_heads[BIN_COUNT];
 
+
+/*
+ * bin_index - selects a free list bin index to use based on the
+ * block size.
+ */
+int bin_index(size_t size) {
+    size += 16;
+    int ind = 0;
+    if (size <= PAGESIZE/8) {
+        ind = 0;
+    } else if (size <= PAGESIZE/2) {
+        ind = 1;
+    } else if (size <= PAGESIZE) {
+        ind = 2;
+    } else {
+        ind = 3;
+    }
+    while (ind < 4) {
+        //todo, check if there is a sufficient sized block in bin, else move to next
+        break;
+    }
+    return ind;
+}
+
+
 /*
  * select_bin - selects a free list bin to use based on the
  * block size.
@@ -21,38 +46,9 @@ mem_block_header_t *free_heads[BIN_COUNT];
 mem_block_header_t *select_bin(size_t size)
 {
     // Student TODO (REQUIRED)
-    // Bin sizes (including 16 byte header): 1. 0-32, 2. 33-80, 3. 81-272, 4. 273+
-    // 16 byte aligned
-    mem_block_header_t *bin = NULL;
-    size += 16;
-    int ind = 0;
-    if (size <= 32) {
-        ind = 0;
-    } else if (size <= 80) {
-        ind = 1;
-    } else if (size <= 272) {
-        ind = 2;
-    } else {
-        ind = 3;
-    }
-    bin = free_heads[ind];
-    return bin;
+    return free_heads[bin_index(size)];
 }
 
-int bin_index(size_t size) {
-    size += 16;
-    int ind = 0;
-    if (size <= 32) {
-        ind = 0;
-    } else if (size <= 80) {
-        ind = 1;
-    } else if (size <= 272) {
-        ind = 2;
-    } else {
-        ind = 3;
-    }
-    return ind;
-}
 
 /*
  * block_metadata - returns true if a block is marked as allocated.
@@ -119,7 +115,7 @@ void set_block_metadata(mem_block_header_t *block, size_t size, bool alloc)
 void *get_payload(mem_block_header_t *block)
 {
     // Student TODO
-    return NULL;
+    return (mem_block_header_t *) (((char *) block) + 16);
 }
 
 /*
@@ -128,7 +124,7 @@ void *get_payload(mem_block_header_t *block)
 mem_block_header_t *get_header(void *payload)
 {
     // Student TODO
-    return NULL;
+    return (mem_block_header_t *) (((char *) payload) - 16);
 }
 
 /*
@@ -145,17 +141,43 @@ mem_block_header_t *find(size_t payload_size)
     return NULL;
 }
 
+int max(int a, int b)
+{
+    return (a > b) ? a : b;
+}
+
 /*
  * extend - extends the heap if more memory is required.
  */
 mem_block_header_t *extend(size_t size)
 {
     // Student TODO
-    return NULL;
+    size_t alloc = ALIGN(size) + PAGESIZE + 16;
+    mem_block_header_t *block = csbrk(alloc);
+    //default set as free
+    set_block_metadata(block, alloc - 16, false); 
+    return block;
+}
+
+/**
+ * @brief prints the free list
+ *
+ */
+void print_free_list_umalloc() {
+    printf("Free List:\n");
+    for (int bin = 0; bin < BIN_COUNT; bin++) {
+        printf("Bin %d:\n", bin);
+        mem_block_header_t *curr = free_heads[bin];
+        while (curr != NULL) {
+            printf("  Address: %p, Size: %zu, Allocated: %d, Next: %p\n",
+                   (void *)curr, get_size(curr), is_allocated(curr), (void *)curr->next);
+            curr = curr->next;
+        }
+    }
 }
 
 void remove_from_free_list(mem_block_header_t *block, size_t size) {
-    int bin = bin_index(size - 16);
+    int bin = bin_index(size);
     mem_block_header_t *curr = free_heads[bin];
     mem_block_header_t *prev = NULL;
     while (curr != NULL) {
@@ -176,6 +198,40 @@ void remove_from_free_list(mem_block_header_t *block, size_t size) {
     // printf("The bin is %d, block size is %ld\n", bin, get_size(block));
 }
 
+void add_to_free_list(mem_block_header_t *blockToAdd) {
+    //gets index of bin to add block to
+    int binIndex = bin_index(get_size(blockToAdd));
+    
+    if (free_heads[binIndex] == NULL) {
+        free_heads[binIndex] = blockToAdd;
+        blockToAdd->next = NULL;
+        // print_free_list_umalloc();
+        // printf("\n\n\n\n\n\n\n\n\n");
+        return;
+    }
+    mem_block_header_t *currBlock = free_heads[binIndex];
+    //go through bin and put block in proper address
+    if (currBlock > blockToAdd) {
+        blockToAdd->next = free_heads[binIndex];
+        free_heads[binIndex] = blockToAdd;
+        // print_free_list_umalloc();
+        // printf("\n\n\n\n\n\n\n\n\n"); 
+        return;
+    }
+    while (currBlock->next != NULL && currBlock->next < blockToAdd) {
+        currBlock = currBlock->next;
+    }
+    if (currBlock->next == NULL) {
+        currBlock->next = blockToAdd;
+        blockToAdd->next = NULL;
+    } else {
+        blockToAdd->next = currBlock->next;
+        currBlock->next = blockToAdd;
+    }
+    // print_free_list_umalloc();
+    // printf("\n\n\n\n\n\n\n\n\n");
+}
+
 /*
  * split - splits a given block in parts, one allocated, one free.
  * to be called during the allocation of a block
@@ -183,9 +239,18 @@ void remove_from_free_list(mem_block_header_t *block, size_t size) {
 mem_block_header_t *split(mem_block_header_t *blockToSplit, size_t new_block_size)
 {
     // Student TODO
-    remove_from_free_list(blockToSplit, new_block_size);
     //logic for dealing w/ potential free block
-
+    int oldSize = get_size(blockToSplit);
+    int sizeDiff = oldSize - new_block_size;
+    remove_from_free_list(blockToSplit, new_block_size);
+    if (sizeDiff >= 32) {
+        mem_block_header_t *splitBlock = (mem_block_header_t *) (((char *) blockToSplit) + new_block_size + 16);
+        set_block_metadata(splitBlock, sizeDiff - 16, false);
+        add_to_free_list(splitBlock);
+        set_block_metadata(blockToSplit, new_block_size, true);
+    } else {
+        set_block_metadata(blockToSplit, oldSize, true);
+    }
     return (void *) ((char *) blockToSplit + 16);
 }
 
@@ -195,7 +260,80 @@ mem_block_header_t *split(mem_block_header_t *blockToSplit, size_t new_block_siz
 mem_block_header_t *coalesce(mem_block_header_t *block)
 {
     // Student TODO
-    return NULL;
+    //gets index of bin to add block to
+    int blockSize = get_size(block);
+    int binIndex = bin_index(blockSize);
+    mem_block_header_t *blockBefore = NULL;
+    mem_block_header_t *blockAfter = NULL;
+    if (free_heads[binIndex] == NULL) {
+        free_heads[binIndex] = block;
+        block->next = NULL;
+        // print_free_list_umalloc();
+        // printf("\n\n\n\n\n\n\n\n\n");
+        return block;
+    }
+    mem_block_header_t *currBlock = free_heads[binIndex];
+    //go through bin and put block in proper address
+    if (currBlock > block) { // if we need to insert at beginning of list and there is an element there
+        block->next = free_heads[binIndex];
+        free_heads[binIndex] = block;
+        blockAfter = block->next;
+        // print_free_list_umalloc();
+        // printf("\n\n\n\n\n\n\n\n\n"); 
+    }
+    if (blockAfter == NULL) {
+        while (currBlock->next != NULL && currBlock->next < block) {
+            currBlock = currBlock->next;
+        }
+        if (currBlock->next == NULL) { // end of list
+            currBlock->next = block;
+            block->next = NULL;
+            blockBefore = currBlock;
+        } else {
+            block->next = currBlock->next;
+            currBlock->next = block;
+            blockBefore = currBlock;
+            blockAfter = block->next;
+        }
+    }
+    // check if blockBefore and blockAfter are immediately preceding/succeeding block
+    if (blockBefore != NULL) {
+        if ((mem_block_header_t *) ((char *) blockBefore + 16 + get_size(blockBefore)) != block) {
+            blockBefore = NULL;
+        }
+    }
+    if (blockAfter != NULL) {
+        if ((mem_block_header_t *) ((char *) block + 16 + get_size(block)) != blockAfter) {
+            blockAfter = NULL;
+        }
+    }
+    // all remove args use blockSize no matter the block, as all blocks are guaranteed to be in that bin
+    if (blockBefore != NULL && blockAfter != NULL) {
+        remove_from_free_list(block, blockSize);
+        remove_from_free_list(blockAfter, blockSize); 
+        set_block_metadata(blockBefore, get_size(blockBefore) + blockSize + get_size(blockAfter) + 32, false);
+        if (bin_index(get_size(blockBefore)) != bin_index(blockSize)) {
+            remove_from_free_list(blockBefore, blockSize);
+            add_to_free_list(blockBefore);
+        }
+    } else if (blockBefore != NULL) {
+        remove_from_free_list(block, blockSize); 
+        set_block_metadata(blockBefore, get_size(blockBefore) + blockSize + 16, false);
+        if (bin_index(get_size(blockBefore)) != bin_index(blockSize)) {
+            remove_from_free_list(blockBefore, blockSize);
+            add_to_free_list(blockBefore);
+        }
+    } else if (blockAfter != NULL) {
+        remove_from_free_list(blockAfter, blockSize); 
+        set_block_metadata(block, blockSize + get_size(blockAfter) + 16, false);
+        if (bin_index(get_size(block)) != bin_index(blockSize)) {
+            remove_from_free_list(block, blockSize);
+            add_to_free_list(block);
+        }
+    }
+    // print_free_list_umalloc();
+    // printf("\n\n\n\n\n\n\n\n\n");
+    return block;
 }
 
 /*
@@ -203,23 +341,35 @@ mem_block_header_t *coalesce(mem_block_header_t *block)
  * along with allocating initial memory.
  * return -1 if problem, 0 otherwise
  */
-int uinit()
-{
-    // Student TODO
+// int uinit()
+// {
+//     // Student TODO
+//     for (int i = 0; i < 4; i++) {
+//         free_heads[i] = extend(2*PAGESIZE);
+//         if (free_heads[i] == NULL) {
+//             return -1;
+//         }
+//         free_heads[i]->next = NULL;
+//         set_block_metadata(free_heads[i], PAGESIZE - 16, false);   
+//     }
+//     return 0;
+// }
+
+// optimized??
+int uinit() {
+    size_t bin_sizes[4] = {PAGESIZE/8, PAGESIZE/2, PAGESIZE, PAGESIZE*2};
+    mem_block_header_t *base = csbrk(PAGESIZE/8 + PAGESIZE/2 + PAGESIZE + PAGESIZE*2);
+    if (base == NULL) {
+        return -1;
+    }
+    mem_block_header_t *current = base;
     for (int i = 0; i < 4; i++) {
-        free_heads[i] = csbrk(PAGESIZE);
-        if (free_heads[i] == NULL) {
-            return -1;
-        }
+        free_heads[i] = current;
+        set_block_metadata(current, bin_sizes[i] - 16, false);
+        current = (mem_block_header_t *)(((char *) current) + bin_sizes[i]);
         free_heads[i]->next = NULL;
-        set_block_metadata(free_heads[i], PAGESIZE - 16, false);   
     }
     return 0;
-}
-
-int max(int a, int b)
-{
-    return (a > b) ? a : b;
 }
 
 /*
@@ -233,55 +383,79 @@ void *umalloc(size_t size)
     if (size <= 0) {
         return NULL;
     }
-    // FIRST FIT RIGHT NOW
-    int padding = (16 - (size % 16)) % 16;
-    int newSize = size + padding;
+    //print_free_list_umalloc();
+    // BEST FIT
+    // int padding = (16 - (size % 16)) % 16;
+    int newSize = ALIGN(size);
+    //printf("Bin is: %d\n", bin_index(newSize));
     mem_block_header_t *currBlock = select_bin(newSize);
-    int binIndex = bin_index(newSize);
-    while (currBlock != NULL && get_size(currBlock) < newSize) {
+    mem_block_header_t *bestBlock = NULL;
+    int lowestDiff = max(PAGESIZE * 2, size * 2);
+    while (currBlock != NULL) {
+        int currSize = get_size(currBlock);
+        if (currSize >= newSize) { // block is big enough
+            if (currSize - newSize <= lowestDiff) {
+                bestBlock = currBlock;
+                lowestDiff = currSize - newSize;
+            }
+            if (lowestDiff == 0) { // found best block possible, no need to keep searching
+                break;
+            }
+        }
         currBlock = currBlock->next;
     }
-    if (currBlock == NULL) { // out of free memory for request
-        currBlock = csbrk(max(PAGESIZE * 2, size * 2));
-        if (currBlock == NULL) {
-            printf("SUS\n");
-        }
+    
+    int binIndex = bin_index(newSize);
+    if (bestBlock == NULL) { // out of free memory for request
+        bestBlock = extend(newSize);
         // printf("Created new block of size %d at address %p\n", 
-        //     max(PAGESIZE * 2, size * 2), currBlock);
-        set_block_metadata(currBlock, max(PAGESIZE * 2, size * 2), false);
+        //     max(PAGESIZE * 2, size * 2), bestBlock);
+
         // add block to proper place in list (address sorted)
         mem_block_header_t *tempCurr = free_heads[binIndex];
+        //print_free_list_umalloc();
         if (tempCurr == NULL) {
             //first elem in list is null
-            free_heads[binIndex] = currBlock;
+            free_heads[binIndex] = bestBlock;
+            //printf("HI THIS SHOULD PRINT");
         } else {
-            while (tempCurr->next != NULL && tempCurr->next < currBlock) {
+            while (tempCurr->next != NULL && tempCurr->next < bestBlock) {
                 tempCurr = tempCurr->next;
             }
-            if (tempCurr->next == NULL) {
-                tempCurr->next = currBlock;
-                currBlock->next = NULL;
-            } else {
-                currBlock->next = tempCurr->next;
-                tempCurr->next = currBlock;
+            if (tempCurr->next == NULL) { //end of list
+                tempCurr->next = bestBlock;
+                bestBlock->next = NULL;
+            } else { //found spot in list to insert
+                bestBlock->next = tempCurr->next;
+                tempCurr->next = bestBlock;
             }
         }
     }
-    return split(currBlock, newSize);
+    return split(bestBlock, newSize);
 }
 
-void print_free_list_umalloc() {
-    printf("Free List:\n");
-    for (int bin = 0; bin < BIN_COUNT; bin++) {
-        printf("Bin %d:\n", bin);
-        mem_block_header_t *curr = free_heads[bin];
-        while (curr != NULL) {
-            printf("  Address: %p, Size: %zu, Allocated: %d, Next: %p\n",
-                   (void *)curr, get_size(curr), is_allocated(curr), (void *)curr->next);
-            curr = curr->next;
-        }
-    }
-}
+// void printFreeList() {
+//     // printing/debug the number of blocks in each bin
+//     for (int i = 0; i < BIN_COUNT; i++) {
+//         printf("Bin #%d: %d, ", i, counts[i]);
+//     }
+//     printf("\n");
+
+//     // printing free list
+//     for (int i = 0; i < BIN_COUNT; i++) {
+//         mem_block_header_t* curr = free_heads[i];
+//         printf("Bin #%d\n", i);
+//         while (curr) {
+//             if (curr->next) {
+//                 printf("%p (%ld) -> ", curr, get_size(curr));
+//             }
+//             else {
+//                 printf("%p (%ld)\n", curr, get_size(curr));
+//             }
+//             curr = get_next(curr);
+//         }
+//     }
+// }
 
 /**
  * @param ptr the pointer to the memory to be freed,
@@ -292,6 +466,7 @@ void print_free_list_umalloc() {
 void ufree(void *ptr)
 {
     //STUDENT TODO
+    // printFreeList();
     // print_free_list_umalloc();
     // sets beginning of pointer to start of header
     mem_block_header_t *headerPointer = (mem_block_header_t *) ((char *) ptr - 16);
@@ -311,41 +486,7 @@ void ufree(void *ptr)
     //         curr = curr->next;
     //     }
     // }
-
-    //gets index of bin to add block to
-    int binIndex = bin_index(size);
-    
-    if (free_heads[binIndex] == NULL) {
-        free_heads[binIndex] = headerPointer;
-        headerPointer->next = NULL;
-
-        // print_free_list_umalloc();
-        // printf("\n\n\n\n\n\n\n\n\n");
-
-        return;
-    }
-    mem_block_header_t *currBlock = free_heads[binIndex];
-    //go through bin and put block in proper address
-    if (currBlock > headerPointer) {
-        headerPointer->next = free_heads[binIndex];
-        free_heads[binIndex] = headerPointer;
-
-        // print_free_list_umalloc();
-        // printf("\n\n\n\n\n\n\n\n\n");
-        
-        return;
-    }
-    while (currBlock->next != NULL && currBlock->next < headerPointer) {
-        currBlock = currBlock->next;
-    }
-    if (currBlock->next == NULL) {
-        currBlock->next = headerPointer;
-        headerPointer->next = NULL;
-    } else {
-        headerPointer->next = currBlock->next;
-        currBlock->next = headerPointer;
-    }
-    
-    // print_free_list_umalloc();
-    // printf("\n\n\n\n\n\n\n\n\n");
+    //add_to_free_list(headerPointer);
+    coalesce(headerPointer);
+    // printFreeList();
 }
